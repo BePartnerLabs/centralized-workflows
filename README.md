@@ -56,7 +56,7 @@ Full caller with the `workflow_run` trigger after Deploy: `examples/release-to-p
 
 ## Release Drafter Config
 
-The `release-drafter.yml` workflow reads `.github/release-drafter.yml` from the **calling repo's** default `.github` org config (`BePartnerLabs/.github`). Categories and version resolution are defined there.
+The `release-drafter.yml` workflow reads `.github/release-drafter.yml` from the **calling repo's** default `.github` org config (`BePartnerLabs/.github`). Categories and version resolution are defined there. To name the draft after the calling repo's own version (e.g. a package monorepo), pass `version` (without `v`); it overrides the label-resolved version.
 
 ## Updating the Pinned SHA
 
