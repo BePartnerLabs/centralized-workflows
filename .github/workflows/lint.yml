@@ -12,6 +12,12 @@ on:
       node-version:
         type: string
         default: "26"
+      npm-scope:
+        description: >-
+          Org scope of private packages in GitHub Packages (e.g. "@bepartnerlabs"). The caller
+          grants `packages: read` and each package gives the repo access in "Manage Actions access".
+        type: string
+        default: ""
       cache-key:
         type: string
         required: true
@@ -29,10 +35,14 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ inputs.node-version }}
+          registry-url: ${{ inputs.npm-scope && 'https://npm.pkg.github.com' || '' }}
+          scope: ${{ inputs.npm-scope }}
       - uses: actions/cache@v6
         with:
           path: ${{ inputs.store-path }}
           key: ${{ inputs.cache-key }}
           restore-keys: ${{ runner.os }}-pnpm-
       - run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
       - run: pnpm lint
