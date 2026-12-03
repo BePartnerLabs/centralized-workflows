@@ -7,6 +7,7 @@ Reusable GitHub Actions workflows for all BePartnerLabs repositories.
 | Workflow | Purpose |
 |----------|---------|
 | `release-drafter.yml` | Creates/updates a draft GitHub Release on every push to main using Release Drafter (pinned SHA) |
+| `changesets-version.yml` | Repos with changesets: opens/updates the version PR on every push to main (`changeset version`, bump from pending changesets; changesets/action pinned SHA). Needs "Allow GitHub Actions to create and approve pull requests" |
 | `labeler.yml` | Applies semantic labels to PRs based on branch prefix and PR title (`feat/`, `fix/`, etc.) |
 | `plan-payload.yml` | Payload deploys: reads `payload_migrations` and outputs `hasMigrations` / `destructive` (drops or renames in a pending `up()`) so the caller skips lock, dump and migrate when nothing is pending |
 | `vercel-maintenance.yml` | `lock` / `unlock` a Vercel project around a migration by toggling firewall custom rules (`maintenance-admin`, `maintenance-api`, optional `maintenance-site`) created once in the dashboard, disabled |

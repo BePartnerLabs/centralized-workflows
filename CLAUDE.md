@@ -20,6 +20,7 @@ uses: BePartnerLabs/centralized-workflows/.github/workflows/<name>.yml@v1
 | `migrate-payload.yml` | Run `pnpm payload migrate` against `environment`'s `PAYLOAD_SECRET`/`DATABASE_URL` secrets — Payload projects only |
 | `deploy-vercel.yml` | `vercel deploy` (optionally `--prod`) — generic, no Payload dependency, callable directly by non-Payload projects |
 | `release-drafter.yml` | Auto-draft releases from PR titles — `commitish` input (default `main`) for repos on `master`; optional `version` input (no `v`) names the draft after the repo's package version instead of the label-resolved one |
+| `changesets-version.yml` | Repos con changesets: en cada push a `main` abre o actualiza el PR de versión (`changeset version`, bump calculado por los changesets pendientes). Inputs `node-version`, `npm-scope`, `title`. Requiere "Allow GitHub Actions to create and approve pull requests" |
 | `release-to-project.yml` | Move stories closed by a release's PRs to "Released" in a Project v2 (IDs resolved by name; runs `scripts/release-to-project.mjs` from this repo at `job.workflow_sha`). `bump-issue` mode sets Work type = Bump |
 | `labeler.yml` | Auto-label PRs |
 | `tag-sync.yml` | Moves the major version tag (e.g. `v1`) when a release is published |
@@ -35,6 +36,7 @@ uses: BePartnerLabs/centralized-workflows/.github/workflows/<name>.yml@v1
 | `examples/deploy-payload-vercel.yml` | Payload + Vercel — preview on push to `main`, production on release |
 | `examples/deploy-vercel-only.yml` | Vercel only, no DB/migrations |
 | `examples/release.yml` | PR auto-labeling + draft release notes |
+| `examples/changesets-version.yml` | Repos con changesets: PR de versión automático en cada push a `main` |
 | `examples/release-to-project.yml` | Stories → "Released" after the release deploy succeeds |
 
 ## Scripts

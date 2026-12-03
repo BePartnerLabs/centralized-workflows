@@ -1,0 +1,69 @@
+name: Changesets — Version PR
+
+# Runners fijados a 24.04 a proposito: `ubuntu-latest` pasa a Ubuntu 26 desde el
+# 19 de octubre de 2026. Estos workflows los consume toda la organizacion como
+# `@v1`, asi que una mudanza sorpresa del runner rompe el CI de todos los repos
+# a la vez. Fijarlo no evita la mudanza: elige cuando. **Revisar antes de
+# octubre de 2026** — un runner fijado y olvidado tambien caduca.
+#
+# En cada push a main abre o actualiza el PR de versión: `changeset version` suma los
+# changesets pendientes (major > minor > patch), sube los package.json y escribe los
+# CHANGELOG. Mergear ese PR deja el número que usa release-drafter para el borrador.
+# Sin changesets pendientes no hace nada. Solo versiona: publicar sigue siendo el release.
+#
+# Requiere "Allow GitHub Actions to create and approve pull requests" (org y repo).
+# El PR lo abre GITHUB_TOKEN, así que no dispara el CI del repo: solo cambia versiones
+# y CHANGELOG, que ya pasaron CI en sus PRs.
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        type: string
+        default: "26"
+      npm-scope:
+        description: >-
+          Org scope of private packages in GitHub Packages (e.g. "@bepartnerlabs"), if the
+          install needs them. The caller grants `packages: read`.
+        type: string
+        default: ""
+      title:
+        description: Título del PR y mensaje del commit (conventional commit, en minúscula).
+        type: string
+        default: "chore: version packages"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: changesets-version-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Version PR
+    runs-on: ubuntu-24.04
+    steps:
+      # actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      # actions/setup-node@v6.5.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: ${{ inputs.node-version }}
+          registry-url: ${{ inputs.npm-scope && 'https://npm.pkg.github.com' || '' }}
+          scope: ${{ inputs.npm-scope }}
+      - run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+      # changesets/action@v2.1.2 — pinned SHA for supply chain safety.
+      - uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51
+        with:
+          version-script: pnpm changeset version
+          commit-message: ${{ inputs.title }}
+          pr-title: ${{ inputs.title }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
