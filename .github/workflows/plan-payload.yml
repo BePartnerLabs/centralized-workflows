@@ -22,7 +22,7 @@ on:
         default: src/migrations
       postgres-image:
         type: string
-        default: postgres:17-alpine
+        default: postgres:18-alpine
     secrets:
       DATABASE_URL:
         required: true

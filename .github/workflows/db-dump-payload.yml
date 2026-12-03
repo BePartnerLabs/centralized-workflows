@@ -40,7 +40,7 @@ on:
       postgres-image:
         description: pg_dump must be >= the server version; runner images ship an older client
         type: string
-        default: postgres:17-alpine
+        default: postgres:18-alpine
     secrets:
       DATABASE_URL:
         required: true
