@@ -1,0 +1,136 @@
+name: DB dump — Payload
+
+# Encrypted dump of a Payload project's Postgres database, kept as a workflow artifact.
+# Taken from Amerikiosks' db-dump.yml (#30, part of #23).
+#
+# Uses:
+#   - Before each production migration (the caller's deploy workflow calls this first), so every
+#     release leaves a backup taken right before the schema changed.
+#   - By hand, to restore production data locally: the caller exposes workflow_dispatch and the
+#     project ships a script that downloads and decrypts the artifact.
+#
+# Download and open:
+#   gh run download <run-id> -n db-dump-<label>
+#   gpg --batch --decrypt dump.sql.gz.gpg | gunzip > dump.sql
+#
+# Requires in the GitHub Environment: DATABASE_URL and DB_DUMP_PASSPHRASE. The dump holds
+# personal data (customers, orders, addresses), so without a passphrase nothing is uploaded:
+# anyone with read access to the repo can download an artifact.
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: GitHub Environment holding DATABASE_URL and DB_DUMP_PASSPHRASE
+        type: string
+        default: production
+      label:
+        description: Artifact suffix. Empty = manual-<date>
+        type: string
+        default: ''
+      retention-days:
+        type: string
+        default: '90'
+      min-tables:
+        description: >-
+          Fewer CREATE TABLE statements than this means a partial or wrong dump. Set it a bit
+          below the project's real count (Amerikiosks ~299, a small Payload store ~120).
+        type: number
+        default: 50
+      postgres-image:
+        description: pg_dump must be >= the server version; runner images ship an older client
+        type: string
+        default: postgres:17-alpine
+    secrets:
+      DATABASE_URL:
+        required: true
+      DB_DUMP_PASSPHRASE:
+        required: true
+    outputs:
+      artifact:
+        description: Name of the uploaded artifact
+        value: ${{ jobs.dump.outputs.artifact }}
+
+jobs:
+  dump:
+    name: Dump database (${{ inputs.environment }})
+    runs-on: ubuntu-24.04
+    environment: ${{ inputs.environment }}
+    outputs:
+      artifact: db-dump-${{ steps.meta.outputs.label }}
+    steps:
+      - id: meta
+        env:
+          LABEL: ${{ inputs.label }}
+        run: |
+          set -euo pipefail
+          # Through env, not interpolated: the label is typed by whoever runs the workflow by hand.
+          L="${LABEL:-}"
+          [ -n "$L" ] || L="manual-$(date -u +%Y%m%d-%H%M)"
+          L="$(printf '%s' "$L" | tr -c 'A-Za-z0-9._-' '-')"
+          echo "label=$L" >> "$GITHUB_OUTPUT"
+
+      - name: Dump the database, encrypted
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DUMP_PASSPHRASE: ${{ secrets.DB_DUMP_PASSPHRASE }}
+          MIN_TABLES: ${{ inputs.min-tables }}
+          IMAGE: ${{ inputs.postgres-image }}
+        run: |
+          set -euo pipefail
+
+          # Actions only masks the exact secret value; the URL variants built below would not be.
+          PW="${DATABASE_URL#*://}"; PW="${PW%%@*}"; PW="${PW#*:}"
+          if [ -n "$PW" ]; then echo "::add-mask::$PW"; fi
+
+          if [ -z "${DUMP_PASSPHRASE:-}" ]; then
+            echo "::error::missing DB_DUMP_PASSPHRASE in the environment"
+            exit 1
+          fi
+
+          # libpq wants its own TLS params: drop sslmode/sslrootcert and set them per attempt.
+          BASE="${DATABASE_URL%%\?*}"
+          QUERY=""; case "$DATABASE_URL" in *\?*) QUERY="${DATABASE_URL#*\?}" ;; esac
+          KEPT="$(printf '%s' "$QUERY" | tr '&' '\n' | grep -vE '^(sslmode|sslrootcert)=' | paste -sd'&' - || true)"
+          url () { printf '%s?%s%s' "$BASE" "${KEPT:+${KEPT}&}" "$1"; }
+
+          dump_into () {
+            docker run --rm -e PGURL="$1" "$IMAGE" \
+              sh -c 'pg_dump "$PGURL" --no-owner --no-privileges' > dump.sql
+          }
+
+          # A dump over unverified TLS is worth far more than no dump: warn and retry.
+          if ! dump_into "$(url 'sslmode=verify-full&sslrootcert=system')"; then
+            echo "::warning::could not verify the server certificate; retrying with sslmode=require"
+            dump_into "$(url 'sslmode=require')"
+          fi
+
+          # Completeness is not measured in bytes: the closing mark, the table count and at least
+          # one COPY tell a full dump apart from a cut file or an empty database.
+          TABLES="$(grep -c '^CREATE TABLE ' dump.sql || true)"
+          COPIES="$(grep -c '^COPY ' dump.sql || true)"
+          echo "dump: $(wc -c < dump.sql) bytes, $TABLES tables, $COPIES COPY blocks"
+          if ! tail -5 dump.sql | grep -q 'PostgreSQL database dump complete'; then
+            echo "::error::the dump lacks pg_dump's closing mark: it was cut"
+            exit 1
+          fi
+          if [ "$TABLES" -lt "$MIN_TABLES" ]; then
+            echo "::error::the dump has $TABLES tables, below min-tables ($MIN_TABLES)"
+            exit 1
+          fi
+          if [ "$COPIES" -lt 1 ]; then
+            echo "::error::the dump has no COPY block: no data"
+            exit 1
+          fi
+
+          gzip -9 dump.sql
+          gpg --batch --yes --symmetric --cipher-algo AES256 \
+            --passphrase "$DUMP_PASSPHRASE" -o dump.sql.gz.gpg dump.sql.gz
+          rm -f dump.sql.gz
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: db-dump-${{ steps.meta.outputs.label }}
+          path: dump.sql.gz.gpg
+          retention-days: ${{ inputs.retention-days }}
+          if-no-files-found: error

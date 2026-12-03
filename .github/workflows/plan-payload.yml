@@ -1,0 +1,102 @@
+name: Migration plan — Payload
+
+# Tells a deploy whether the target database has pending Payload migrations and whether any of
+# them is destructive, so the caller can skip the lock, dump and migrate steps when there is
+# nothing to apply. Taken from Amerikiosks' deploy.yml (#30, part of #23).
+#
+# Outputs:
+#   hasMigrations  'true' when a migration file in the repo isn't in payload_migrations
+#   destructive    'true' when a pending migration drops or renames (the running build would
+#                  query columns that no longer exist until the new deploy is live)
+#
+# If the table can't be read, both are 'true': the safe side is locking and backing up.
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        default: production
+      migrations-dir:
+        type: string
+        default: src/migrations
+      postgres-image:
+        type: string
+        default: postgres:17-alpine
+    secrets:
+      DATABASE_URL:
+        required: true
+    outputs:
+      hasMigrations:
+        value: ${{ jobs.plan.outputs.hasMigrations }}
+      destructive:
+        value: ${{ jobs.plan.outputs.destructive }}
+
+jobs:
+  plan:
+    name: Pending migrations (${{ inputs.environment }})
+    runs-on: ubuntu-24.04
+    environment: ${{ inputs.environment }}
+    outputs:
+      hasMigrations: ${{ steps.check.outputs.hasMigrations }}
+      destructive: ${{ steps.check.outputs.destructive }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: check
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DIR: ${{ inputs.migrations-dir }}
+          IMAGE: ${{ inputs.postgres-image }}
+        run: |
+          set -euo pipefail
+          PW="${DATABASE_URL#*://}"; PW="${PW%%@*}"; PW="${PW#*:}"
+          if [ -n "$PW" ]; then echo "::add-mask::$PW"; fi
+
+          BASE="${DATABASE_URL%%\?*}"
+          QUERY=""; case "$DATABASE_URL" in *\?*) QUERY="${DATABASE_URL#*\?}" ;; esac
+          KEPT="$(printf '%s' "$QUERY" | tr '&' '\n' | grep -vE '^(sslmode|sslrootcert)=' | paste -sd'&' - || true)"
+          URL="$(printf '%s?%ssslmode=require' "$BASE" "${KEPT:+${KEPT}&}")"
+
+          ERR="${RUNNER_TEMP:-/tmp}/psql.err"
+          set +e
+          APPLIED="$(docker run --rm -e U="$URL" "$IMAGE" \
+            sh -c 'psql -v ON_ERROR_STOP=1 "$U" -At -c "select name from payload_migrations"' 2>"$ERR")"
+          RC=$?
+          set -e
+          if [ "$RC" -ne 0 ]; then
+            echo "::warning::could not read payload_migrations; assuming destructive migrations"
+            sed 's/^/  /' "$ERR" || true
+            echo "hasMigrations=true" >> "$GITHUB_OUTPUT"
+            echo "destructive=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          PENDING=""
+          for f in "$DIR"/*.ts; do
+            n="$(basename "$f" .ts)"
+            [ "$n" = index ] && continue
+            printf '%s\n' "$APPLIED" | grep -Fxq "$n" || PENDING="$PENDING$f"$'\n'
+          done
+          PENDING="$(printf '%s' "$PENDING" | sed '/^$/d')"
+
+          if [ -z "$PENDING" ]; then
+            echo "Every migration in the repo is applied: nothing to lock, dump or migrate."
+            echo "hasMigrations=false" >> "$GITHUB_OUTPUT"
+            echo "destructive=false" >> "$GITHUB_OUTPUT"
+            echo "| Migrations | none pending |" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          echo "Pending:"; printf '%s\n' "$PENDING"
+          echo "hasMigrations=true" >> "$GITHUB_OUTPUT"
+          # Only the up() body counts: a down() always drops what up() added.
+          if printf '%s\n' "$PENDING" | xargs awk '/export async function up/,/export async function down/' \
+            | grep -qEi 'DROP COLUMN|DROP TABLE|RENAME COLUMN|RENAME TO'; then
+            echo "→ drops or renames: the running build would ask for columns that are gone."
+            echo "destructive=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "→ additive only: the running build keeps working against the new schema."
+            echo "destructive=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "| Migrations | $(printf '%s\n' "$PENDING" | wc -l | tr -d ' ') pending |" >> "$GITHUB_STEP_SUMMARY"
