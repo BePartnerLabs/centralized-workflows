@@ -13,6 +13,10 @@ on:
         description: Rama donde se arma el borrador (main, master, ...)
         type: string
         default: main
+      version:
+        description: Versión del release sin "v" (ej. 0.2.0), leída del package.json del repo. Vacío = la calcula release-drafter desde los labels.
+        type: string
+        default: ''
   push:
     branches:
       - main
@@ -32,5 +36,6 @@ jobs:
         with:
           config-name: release-drafter.yml
           commitish: ${{ inputs.commitish || 'main' }}
+          version: ${{ inputs.version }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
