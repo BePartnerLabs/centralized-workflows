@@ -1,0 +1,19 @@
+# Example: repos with changesets (pnpm). On every push to main, open or update the
+# version PR. Merge it when you want to ship: the package version moves and
+# release-drafter names the draft after it. Then publish the release.
+name: Version PR
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  version:
+    uses: BePartnerLabs/centralized-workflows/.github/workflows/changesets-version.yml@v1
+    # with:
+    #   npm-scope: "@bepartnerlabs" # only if the install needs private packages (add packages: read)
