@@ -16,6 +16,12 @@ on:
       node-version:
         type: string
         default: "26"
+      npm-scope:
+        description: >-
+          Org scope of private packages in GitHub Packages (e.g. "@bepartnerlabs"). The caller
+          grants `packages: read` and each package gives the repo access in "Manage Actions access".
+        type: string
+        default: ""
     secrets:
       PAYLOAD_SECRET:
         required: true
@@ -38,9 +44,13 @@ jobs:
         with:
           node-version: ${{ inputs.node-version }}
           cache: pnpm
+          registry-url: ${{ inputs.npm-scope && 'https://npm.pkg.github.com' || '' }}
+          scope: ${{ inputs.npm-scope }}
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
 
       - name: Run migrations
         run: pnpm payload migrate
