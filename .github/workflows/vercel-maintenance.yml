@@ -1,0 +1,85 @@
+name: Maintenance — Vercel firewall
+
+# Locks or unlocks a Vercel project around a migration by toggling firewall custom rules that
+# already exist in the project (created once in the dashboard, disabled). Part of the Payload
+# deploy pipeline (#30, #23).
+#
+#   lock:   enables the admin and API rules (no writes while the schema changes); with
+#           close-site, also the public site rule (for drops/renames the old build can't serve).
+#   unlock: disables all three. Callers run it with `if: always()` after lock.
+#
+# A missing site rule only warns: visitors see errors during migrate→deploy instead of a page.
+
+on:
+  workflow_call:
+    inputs:
+      action:
+        description: lock | unlock
+        type: string
+        required: true
+      close-site:
+        type: boolean
+        default: false
+      environment:
+        type: string
+        default: production
+      admin-rule:
+        type: string
+        default: maintenance-admin
+      api-rule:
+        type: string
+        default: maintenance-api
+      site-rule:
+        type: string
+        default: maintenance-site
+      vercel-cli-version:
+        type: string
+        default: '58.7.1'
+    secrets:
+      VERCEL_TOKEN:
+        required: true
+      VERCEL_ORG_ID:
+        required: true
+      VERCEL_PROJECT_ID:
+        required: true
+
+jobs:
+  firewall:
+    name: Maintenance ${{ inputs.action }}
+    runs-on: ubuntu-24.04
+    environment: ${{ inputs.environment }}
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      ADMIN: ${{ inputs.admin-rule }}
+      API: ${{ inputs.api-rule }}
+      SITE: ${{ inputs.site-rule }}
+    steps:
+      - name: Install Vercel CLI
+        run: npm install -g vercel@${{ inputs.vercel-cli-version }}
+
+      - name: Lock
+        if: inputs.action == 'lock'
+        env:
+          CLOSE_SITE: ${{ inputs.close-site }}
+        run: |
+          set -euo pipefail
+          vercel firewall rules enable "$ADMIN"
+          vercel firewall rules enable "$API"
+          if [ "$CLOSE_SITE" = true ]; then
+            vercel firewall rules enable "$SITE" || \
+              echo "::warning::rule '$SITE' not configured: visitors will see errors during migrate→deploy"
+          fi
+          vercel firewall publish --yes
+          echo "| Maintenance | locked$([ "$CLOSE_SITE" = true ] && echo ', site closed') |" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Unlock
+        if: inputs.action == 'unlock'
+        run: |
+          set -euo pipefail
+          vercel firewall rules disable "$ADMIN"
+          vercel firewall rules disable "$API"
+          vercel firewall rules disable "$SITE" || true
+          vercel firewall publish --yes
+          echo "| Maintenance | unlocked |" >> "$GITHUB_STEP_SUMMARY"

@@ -8,9 +8,16 @@ Reusable GitHub Actions workflows for all BePartnerLabs repositories.
 |----------|---------|
 | `release-drafter.yml` | Creates/updates a draft GitHub Release on every push to main using Release Drafter (pinned SHA) |
 | `labeler.yml` | Applies semantic labels to PRs based on branch prefix and PR title (`feat/`, `fix/`, etc.) |
+| `plan-payload.yml` | Payload deploys: reads `payload_migrations` and outputs `hasMigrations` / `destructive` (drops or renames in a pending `up()`) so the caller skips lock, dump and migrate when nothing is pending |
+| `vercel-maintenance.yml` | `lock` / `unlock` a Vercel project around a migration by toggling firewall custom rules (`maintenance-admin`, `maintenance-api`, optional `maintenance-site`) created once in the dashboard, disabled |
+| `db-dump-payload.yml` | Encrypted `pg_dump` (gzip + gpg AES256 with `DB_DUMP_PASSPHRASE`) as an artifact, validated by closing mark, `min-tables` and a COPY block. Run before production migrations and by hand to restore data locally |
 | `release-to-project.yml` | Moves the stories closed by a release's PRs to "Released" in a GitHub Project v2 and comments `Released in <tag>`. Optional `bump-issue` mode sets Work type = Bump |
 
 See `examples/` for copy-pasteable callers.
+
+### Payload production deploy
+
+`plan` → `lock` + `dump` (only with pending migrations) → `migrate-payload` → `deploy-vercel` → `unlock` (`if: always()` after a lock). Close the public site only when `destructive == 'true'`. The caller grants `packages: read` and passes `npm-scope` when it installs private packages.
 
 ## Usage
 
