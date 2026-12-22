@@ -10,6 +10,7 @@ import {
   composeBody,
   countPending,
   isFirstVersion,
+  patchArgs,
   readPackages,
   renderTable,
 } from './packages-table.mjs'
@@ -45,6 +46,21 @@ describe('changelogEntries', () => {
     assert.deepEqual(changelogEntries(changelog, '0.4.0'), [])
     assert.deepEqual(changelogEntries(changelog, '9.9.9'), [])
     assert.deepEqual(changelogEntries('', '0.5.0'), [])
+  })
+})
+
+describe('changelogEntries con dependencias internas', () => {
+  it('no cuenta como cambio la dependencia que subio con el grupo', () => {
+    const log = '# x\n\n## 0.8.0\n\n### Minor Changes\n\n- ea6814d: Plugin.\n\n### Patch Changes\n\n- @scope/consent@0.8.0\n- Updated dependencies [abc1234]\n  - @scope/core@0.8.0\n'
+    assert.deepEqual(changelogEntries(log, '0.8.0'), ['Plugin.'])
+  })
+})
+
+describe('patchArgs', () => {
+  it('manda siempre el tag del borrador', () => {
+    const args = patchArgs({ repository: 'o/r', id: '1', body: 'b', tag: 'v1.0.0' })
+    assert.deepEqual(args.slice(-2), ['-f', 'tag_name=v1.0.0'])
+    assert.ok(!patchArgs({ repository: 'o/r', id: '1', body: 'b' }).some((a) => a.startsWith('tag_name')))
   })
 })
 

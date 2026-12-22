@@ -79,5 +79,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_ID: ${{ steps.drafter.outputs.id }}
           RELEASE_BODY: ${{ steps.drafter.outputs.body }}
+          # Sin el tag, editar el borrador se lo quita y el release se publica sin tag.
+          RELEASE_TAG: ${{ steps.drafter.outputs.tag_name }}
           PACKAGES_DIR: ${{ inputs.packages-dir }}
         run: node .centralized-workflows/scripts/packages-table.mjs
