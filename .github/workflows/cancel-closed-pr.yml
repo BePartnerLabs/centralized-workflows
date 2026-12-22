@@ -1,0 +1,50 @@
+name: Cancel checks of a closed PR
+
+# Runner fijado a 24.04, igual que el resto de los workflows de este repo (ver release-drafter.yml).
+#
+# Un PR mezclado o cerrado con checks todavia corriendo sigue gastando minutos de Actions en un
+# resultado que ya no sirve: despues del merge, main corre su propio CI. Este workflow cancela los
+# runs `pull_request` de la rama del PR que esten en cola o en curso. No toca pushes a main ni
+# deploys, ni el propio run que lo llama.
+#
+# Caller (ver examples/cancel-closed-pr.yml):
+#   on:
+#     pull_request:
+#       types: [closed]
+#   jobs:
+#     cancel:
+#       permissions:
+#         actions: write
+#       uses: BePartnerLabs/centralized-workflows/.github/workflows/cancel-closed-pr.yml@v1
+
+on:
+  workflow_call:
+
+permissions:
+  actions: write
+
+jobs:
+  cancel:
+    name: Cancel running checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Cancel this PR's queued and running pull_request runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          SELF: ${{ github.run_id }}
+        run: |
+          if [ -z "$BRANCH" ]; then
+            echo "Not a pull_request event: nothing to cancel."
+            exit 0
+          fi
+          for status in queued in_progress; do
+            gh run list --repo "$REPO" --branch "$BRANCH" --event pull_request --status "$status" \
+              --limit 50 --json databaseId --jq '.[].databaseId'
+          done | sort -u | while read -r id; do
+            [ "$id" = "$SELF" ] && continue
+            echo "Cancelling run $id"
+            gh run cancel "$id" --repo "$REPO" || true
+          done
