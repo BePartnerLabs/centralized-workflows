@@ -10,6 +10,9 @@
 //   GITHUB_REPOSITORY   owner/repo del release (obligatorio)
 //   RELEASE_ID          id del borrador (output `id` de release-drafter)
 //   RELEASE_BODY        cuerpo que acaba de escribir release-drafter
+//   RELEASE_TAG         tag del borrador (output `tag_name`): editar un borrador sin
+//                       mandar su tag se lo borra (queda "untagged-…" y el release
+//                       se publica sin tag)
 //   PACKAGES_DIR        carpeta de los paquetes (por defecto "packages")
 //   CHANGESET_DIR       carpeta de changesets (por defecto ".changeset")
 //   DRY_RUN             "true": imprime el cuerpo sin escribirlo
@@ -41,7 +44,9 @@ export function changelogEntries(changelog, version) {
       entries[entries.length - 1] += ` ${line.trim()}`
     }
   }
-  return entries.filter(Boolean)
+  // "- @scope/otro@1.2.0": changesets anota asi las dependencias internas que subio
+  // con el grupo; no es un cambio del paquete.
+  return entries.filter((e) => e && !/^@?[\w./-]+@\d[^\s]*$/.test(e) && !/^updated dependencies/i.test(e))
 }
 
 /** Si la version es la primera del paquete: su CHANGELOG no tiene otra anterior. */
@@ -120,8 +125,21 @@ export function countPending(dir) {
     .length
 }
 
+/** Los argumentos de `gh` para editar el borrador. Siempre con su tag: sin el, GitHub se lo quita. */
+export function patchArgs({ repository, id, body, tag }) {
+  return [
+    'api',
+    '-X',
+    'PATCH',
+    `repos/${repository}/releases/${id}`,
+    '-f',
+    `body=${body}`,
+    ...(tag ? ['-f', `tag_name=${tag}`] : []),
+  ]
+}
+
 function main() {
-  const { GITHUB_REPOSITORY, RELEASE_ID, RELEASE_BODY, DRY_RUN } = process.env
+  const { GITHUB_REPOSITORY, RELEASE_ID, RELEASE_BODY, RELEASE_TAG, DRY_RUN } = process.env
   const packagesDir = process.env.PACKAGES_DIR || 'packages'
   const changesetDir = process.env.CHANGESET_DIR || '.changeset'
   const packages = readPackages(packagesDir)
@@ -141,9 +159,10 @@ function main() {
     console.error('faltan GITHUB_REPOSITORY o RELEASE_ID')
     process.exit(2)
   }
+  if (!RELEASE_TAG) console.warn('sin RELEASE_TAG: el borrador puede quedar sin tag')
   execFileSync(
     'gh',
-    ['api', '-X', 'PATCH', `repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}`, '-f', `body=${body}`],
+    patchArgs({ repository: GITHUB_REPOSITORY, id: RELEASE_ID, body, tag: RELEASE_TAG }),
     { stdio: ['ignore', 'ignore', 'inherit'] },
   )
   console.log(`tabla de ${packages.length} paquetes en el borrador ${RELEASE_ID}`)
