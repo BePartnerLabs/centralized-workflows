@@ -1,0 +1,13 @@
+# Copy to <your-repo>/.github/workflows/cancel-closed-pr.yml
+# Cancels a PR's running checks when it is merged or closed, to save Actions minutes.
+name: Cancel checks of a closed PR
+
+on:
+  pull_request:
+    types: [closed]
+
+jobs:
+  cancel:
+    permissions:
+      actions: write
+    uses: BePartnerLabs/centralized-workflows/.github/workflows/cancel-closed-pr.yml@v1

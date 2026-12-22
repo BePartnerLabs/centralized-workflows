@@ -13,6 +13,7 @@ Reusable GitHub Actions workflows for all BePartnerLabs repositories.
 | `vercel-maintenance.yml` | `lock` / `unlock` a Vercel project around a migration by toggling firewall custom rules (`maintenance-admin`, `maintenance-api`, optional `maintenance-site`) created once in the dashboard, disabled |
 | `db-dump-payload.yml` | Encrypted `pg_dump` (gzip + gpg AES256 with `DB_DUMP_PASSPHRASE`) as an artifact, validated by closing mark, `min-tables` and a COPY block. Run before production migrations and by hand to restore data locally |
 | `release-to-project.yml` | Moves the stories closed by a release's PRs to "Released" in a GitHub Project v2 and comments `Released in <tag>`. Optional `bump-issue` mode sets Work type = Bump |
+| `cancel-closed-pr.yml` | Cancels a PR's queued/running `pull_request` checks when it is merged or closed, to save Actions minutes. Caller: `examples/cancel-closed-pr.yml` |
 
 See `examples/` for copy-pasteable callers.
 
