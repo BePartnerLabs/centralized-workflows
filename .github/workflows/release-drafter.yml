@@ -17,6 +17,17 @@ on:
         description: Versión del release sin "v" (ej. 0.2.0), leída del package.json del repo. Vacío = la calcula release-drafter desde los labels.
         type: string
         default: ''
+      packages-table:
+        description: >-
+          Monorepos: agrega arriba del borrador una tabla con la versión y los cambios de cada
+          paquete (de su package.json y su CHANGELOG.md de changesets), y avisa si quedan
+          changesets sin aplicar. Corre scripts/packages-table.mjs de este repo.
+        type: boolean
+        default: false
+      packages-dir:
+        description: Carpeta de los paquetes, con packages-table.
+        type: string
+        default: packages
   push:
     branches:
       - main
@@ -33,9 +44,40 @@ jobs:
       # release-drafter/release-drafter@v7.7.0 — pinned SHA for supply chain safety.
       # v7 dejo node20 por node24; el v6 anterior era 67e173ca.
       - uses: release-drafter/release-drafter@d749bd2b1d1e1db5c7a422e645f7e4ec23f604e3
+        id: drafter
         with:
           config-name: release-drafter.yml
           commitish: ${{ inputs.commitish || 'main' }}
           version: ${{ inputs.version }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # packages-table: el script lee los paquetes del repo que llama y vive en este
+      # repo, en el mismo commit del workflow (`job.workflow_sha`), asi `@v1` y el
+      # script van juntos (igual que release-to-project).
+      # actions/checkout@v7.0.1
+      - if: inputs.packages-table
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.commitish || 'main' }}
+          persist-credentials: false
+      # actions/checkout@v7.0.1
+      - if: inputs.packages-table
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ job.workflow_repository || 'BePartnerLabs/centralized-workflows' }}
+          ref: ${{ job.workflow_sha || 'v1' }}
+          path: .centralized-workflows
+          persist-credentials: false
+      # actions/setup-node@v6.5.0
+      - if: inputs.packages-table
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "26"
+      - name: Packages table
+        if: inputs.packages-table
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ steps.drafter.outputs.id }}
+          RELEASE_BODY: ${{ steps.drafter.outputs.body }}
+          PACKAGES_DIR: ${{ inputs.packages-dir }}
+        run: node .centralized-workflows/scripts/packages-table.mjs

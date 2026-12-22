@@ -66,6 +66,26 @@ Full caller with the `workflow_run` trigger after Deploy: `examples/release-to-p
 
 The `release-drafter.yml` workflow reads `.github/release-drafter.yml` from the **calling repo's** default `.github` org config (`BePartnerLabs/.github`). Categories and version resolution are defined there. To name the draft after the calling repo's own version (e.g. a package monorepo), pass `version` (without `v`); it overrides the label-resolved version.
 
+For changesets monorepos, pass `packages-table: true` (and `packages-dir` if the packages aren't in `packages/`): after Release Drafter writes the draft, `scripts/packages-table.mjs` puts a table on top with each published package's version and the entries of that version in its `CHANGELOG.md` ("**New**" on a package's first version, "No changes" otherwise), and a warning when `.changeset/` still has changesets, meaning the version PR isn't merged yet. It is rebuilt on every push, so the draft never needs editing by hand.
+
+```yaml
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.kit.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: kit
+        run: echo "version=$(node -p "require('./packages/<any>/package.json').version")" >> "$GITHUB_OUTPUT"
+  release:
+    needs: version
+    uses: BePartnerLabs/centralized-workflows/.github/workflows/release-drafter.yml@v1
+    with:
+      version: ${{ needs.version.outputs.version }}
+      packages-table: true
+```
+
 ## Updating the Pinned SHA
 
 The `release-drafter/release-drafter` action is pinned to a commit SHA. To update:
