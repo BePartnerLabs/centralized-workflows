@@ -1,0 +1,28 @@
+# Example: CI in a single job, for a private repo (each job is billed rounded up to the minute).
+# Copy to <your-repo>/.github/workflows/ci.yml and adjust the commands. Public repos: examples/ci.yml.
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    permissions:
+      contents: read
+      packages: read # only with npm-scope
+    uses: BePartnerLabs/centralized-workflows/.github/workflows/checks.yml@v1
+    with:
+      # npm-scope: '@bepartnerlabs'
+      # postgres: postgres:17
+      # local-ok-authors: Giorgiosaud   # their PRs skip this with `CI-local: ok` in the description
+      commands: |
+        pnpm lint
+        pnpm test
+        pnpm build
