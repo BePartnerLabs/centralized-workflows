@@ -17,6 +17,7 @@ uses: BePartnerLabs/centralized-workflows/.github/workflows/<name>.yml@v1
 | `setup.yml` | Install & cache pnpm dependencies — outputs `cache-key` and `store-path` |
 | `lint.yml` | Run `pnpm lint` |
 | `test.yml` | Run unit tests via configurable `test-command` input |
+| `checks.yml` | Repos privados: instala una vez y corre todos los `commands` en un solo job (GitHub cobra cada job redondeado al minuto). `postgres` opcional; `local-ok-authors` salta el PR que dice `CI-local: ok` en su descripción, nunca `main` |
 | `migrate-payload.yml` | Run `pnpm payload migrate` against `environment`'s `PAYLOAD_SECRET`/`DATABASE_URL` secrets — Payload projects only |
 | `deploy-vercel.yml` | `vercel deploy` (optionally `--prod`) — generic, no Payload dependency, callable directly by non-Payload projects |
 | `release-drafter.yml` | Auto-draft releases from PR titles — `commitish` input (default `main`) for repos on `master`; optional `version` input (no `v`) names the draft after the repo's package version instead of the label-resolved one; `packages-table: true` (monorepos) adds a table of each package's version and changes from its CHANGELOG and warns about unapplied changesets (`scripts/packages-table.mjs`) |
@@ -34,6 +35,7 @@ uses: BePartnerLabs/centralized-workflows/.github/workflows/<name>.yml@v1
 | File | Use case |
 |---|---|
 | `examples/ci.yml` | Lint + test on push/PR to `main` |
+| `examples/ci-private.yml` | Repos privados: lint, tests y build en un solo job |
 | `examples/deploy-payload-vercel.yml` | Payload + Vercel — preview on push to `main`, production on release |
 | `examples/deploy-vercel-only.yml` | Vercel only, no DB/migrations |
 | `examples/release.yml` | PR auto-labeling + draft release notes |

@@ -1,0 +1,96 @@
+name: Checks (single job)
+
+# Runner fijado a 24.04, igual que el resto de los workflows de este repo (ver setup.yml).
+#
+# Para repos privados: GitHub cobra cada job redondeado al minuto, y setup.yml + lint.yml + test.yml
+# instalan lo mismo tres veces para revisiones que tardan segundos. Aca se instala una vez y los
+# comandos corren en orden; el primero que falla corta el resto, asi que lo barato va primero.
+# En un repo publico los minutos no se cobran: ahi convienen los jobs separados, que van en paralelo.
+#
+# `local-ok-authors`: el PR de uno de esos usuarios que diga `CI-local: ok` en su descripcion no
+# corre, porque ya paso todo en su maquina. Solo en repos privados. El push a main corre siempre.
+# Va en la descripcion y no en un label (llega cuando el run ya partio) ni en `[skip ci]` (apaga
+# todos los workflows y puede terminar en el commit de merge). No usarlo si cambian dependencias,
+# migraciones o workflows. Se lee al partir el run: para volver a correr, quitar la linea y pushear.
+#
+# Caller: examples/ci-private.yml
+
+on:
+  workflow_call:
+    inputs:
+      commands:
+        description: Shell commands, one per line, run in order after the install. The first failure stops the job.
+        type: string
+        default: |
+          pnpm lint
+          pnpm vitest run tests/unit
+      node-version:
+        type: string
+        default: "26"
+      npm-scope:
+        description: >-
+          Org scope of private packages in GitHub Packages (e.g. "@bepartnerlabs"). The caller
+          grants `packages: read` and each package gives the repo access in "Manage Actions access".
+        type: string
+        default: ""
+      postgres:
+        description: >-
+          Postgres image (e.g. "postgres:17"). Empty: no database. Sets DATABASE_URL and
+          TEST_DATABASE_URL to an empty database called `ci`.
+        type: string
+        default: ""
+      local-ok-authors:
+        description: >-
+          Space-separated GitHub logins whose PRs skip this job when their description says
+          `CI-local: ok`. Private repos only. Empty: every PR runs.
+        type: string
+        default: ""
+      timeout-minutes:
+        type: number
+        default: 20
+
+jobs:
+  checks:
+    name: Checks
+    if: >-
+      github.event_name != 'pull_request' ||
+      !github.event.repository.private ||
+      !contains(format(' {0} ', inputs.local-ok-authors), format(' {0} ', github.event.pull_request.user.login)) ||
+      !contains(github.event.pull_request.body, 'CI-local: ok')
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    services:
+      # An empty image means the service doesn't start
+      postgres:
+        image: ${{ inputs.postgres }}
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: pnpm
+          registry-url: ${{ inputs.npm-scope && 'https://npm.pkg.github.com' || '' }}
+          scope: ${{ inputs.npm-scope }}
+      - run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+      - name: Database address
+        if: inputs.postgres != ''
+        run: |
+          echo "DATABASE_URL=postgres://ci:ci@localhost:5432/ci" >> "$GITHUB_ENV"
+          echo "TEST_DATABASE_URL=postgres://ci:ci@localhost:5432/ci" >> "$GITHUB_ENV"
+      # Same trust as test.yml's `test-command`: the text comes from the caller's workflow file
+      - name: Checks
+        run: ${{ inputs.commands }}
